@@ -525,6 +525,11 @@ callbackFn = function (response) {
   //   "ids": <array of ids belonging to source documents>, for example ['073010f023db7c6d558123f73a9b4f82', '821f7bea12daf0eda17ba2755979f7a5'],
   //   "source_documents": <documents that provide context for AI generated answers, the object of this field looks similarly to the response of regular SearchApi result>
   // }
+
+  // If the request failed, response.error is set.
+  // When the API rejected the request (4xx), it has the HTTP status and a message you can show to the user:
+  // { "response": 403, "message": "The index is out of AI Answers quota." }
+  // For any other failure, "response" is 500 and "message" is a technical description.
 };
 ````
 

@@ -42,6 +42,37 @@ interface ConversationsApiResponse {
   status: number;
 }
 
+type AiAnswersError = NonNullable<AiAnswersResponse['error']>;
+
+/**
+ * Read the user-facing error from a rejected request.
+ * Only 4xx JSON bodies carry one; a 5xx body can be plain text or internal detail.
+ *
+ * @returns The real status and the API's message, or null when there is none
+ */
+const readApiError = async (response: Response): Promise<AiAnswersError | null> => {
+  if (response.status < 400 || response.status >= 500) {
+    return null;
+  }
+  try {
+    const body = (await response.json()) as { errors?: unknown[] } | null;
+    const message = body?.errors?.[0];
+    return typeof message === 'string' && message.trim()
+      ? { response: response.status, message }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const createErrorResponse = (error: AiAnswersError): AiAnswersResponse => ({
+  conversation_id: '',
+  answer: '',
+  sources: [],
+  is_streaming_complete: true,
+  error
+});
+
 /**
  * Sentiment value type for rating AI Answers
  */
@@ -307,6 +338,11 @@ const executeStreamingAiAnswers = (
   })
     .then(async (response) => {
       if (!response.ok) {
+        const apiError = await readApiError(response);
+        if (apiError) {
+          cb(createErrorResponse(apiError));
+          return;
+        }
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
@@ -379,13 +415,17 @@ const executeNonStreamingAiAnswers = (
       filter: settings?.aiAnswersFilterObject
     })
   })
-    .then((response) => {
+    .then(async (response) => {
       if (!response.ok) {
+        const apiError = await readApiError(response);
+        if (apiError) {
+          cb(createErrorResponse(apiError));
+          return;
+        }
         throw new Error(`HTTP error! status: ${response.status}`);
       }
-      return response.json();
-    })
-    .then((data: ConversationsApiResponse) => {
+
+      const data = (await response.json()) as ConversationsApiResponse;
       if (data.response) {
         cb({
           conversation_id: data.response.conversation_id,
